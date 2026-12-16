@@ -33,7 +33,8 @@ GOOGLE_SLIDES_ID = "1QFVgrEPqgiDditxLQhHRLapQOqaCjZnt"
 WABAK_SHEET_ID = "1uVcFp4zSF_gIHdq1BedDFNpuQks0E5AxKJnHbXMsYJE"
 BENCANA_SHEET_ID = "1Fp6IORRfdWSJCTC8vqSSoQz6RpCpNXHzO6jj0tHEf2c"
 BENCANA_SHEET_NAME = "SWER"
-BENCANA_RANGE = "A2:N"
+BENCANA_RANGE = "A2:L"
+BENCANA_N_COLS = 12       # A:L = Insiden | 9 daerah | Jumlah | Diisytihar oleh CPRC KKM
 BENCANA_HEADER_ROWS = 1   # bilangan baris header dalam julat (baris 2 = header daerah). Tukar ke 0 jika A2 sudah baris data.
 CHART_SHEET_ID = "1SMu8z0MONnxkduZEaRyVNrEnH7KkvnJ9EjuVxSi3WOY"
 ILI_SARI_SHEET_ID = "1l9hK5USh1ajbuOC_bwY_R_8T1cmCL-E9c4fqGo5pyTg"
@@ -514,12 +515,15 @@ def fetch_wabak_data():
             df_sheet = pd.read_csv(io.BytesIO(resp.read()), header=None)
             df_p_aa = df_sheet.iloc[1:, 15:27].copy()
             df_p_aa = df_p_aa.dropna(subset=[df_p_aa.columns[1]])
-            return df_p_aa[df_p_aa.iloc[:, 1].astype(str).str.strip() != '']
+            nama = df_p_aa.iloc[:, 1].astype(str).str.strip()
+            # Buang baris kosong & baris ralat formula Google Sheet (#REF!, #N/A, #VALUE!, #ERROR!, #DIV/0!)
+            df_p_aa = df_p_aa[(nama != '') & (~nama.str.startswith('#'))]
+            return df_p_aa
     except: return pd.DataFrame()
 
 @st.cache_data(ttl=600)
 def fetch_bencana_data():
-    """Ambil jadual Insiden/Bencana dari sheet SWER, julat A2:N (14 lajur)."""
+    """Ambil jadual Insiden/Bencana dari sheet SWER, julat A2:L (12 lajur)."""
     params = urllib.parse.urlencode({
         'tqx': 'out:csv',
         'sheet': BENCANA_SHEET_NAME,
@@ -532,11 +536,11 @@ def fetch_bencana_data():
         with urllib.request.urlopen(req) as resp:
             raw = pd.read_csv(io.BytesIO(resp.read()), header=None, dtype=str)
 
-        if raw.shape[1] < 14:
-            st.warning(f"Data bencana: lajur kurang daripada 14 (dapat {raw.shape[1]}). Semak sheet {BENCANA_SHEET_NAME}.")
+        if raw.shape[1] < BENCANA_N_COLS:
+            st.warning(f"Data bencana: lajur kurang daripada {BENCANA_N_COLS} (dapat {raw.shape[1]}). Semak sheet {BENCANA_SHEET_NAME}.")
             return pd.DataFrame()
 
-        df = raw.iloc[BENCANA_HEADER_ROWS:, :14].copy()
+        df = raw.iloc[BENCANA_HEADER_ROWS:, :BENCANA_N_COLS].copy()
         df = df.dropna(subset=[df.columns[0]])
         df = df[df.iloc[:, 0].astype(str).str.strip() != '']
 
@@ -1172,23 +1176,24 @@ def generate_pptx(stats_semasa, stats_kumulatif, df_penyakit, df_district, df_be
             sl = prs.slides.add_slide(prs.slide_layouts[6]); add_slide_header(sl, "Bilangan Insiden/Bencana Mengikut Daerah", f"Sehingga ME {epi_week:02d} / {year}")
             
             rh_b = calc_row_h(len(chunk) + 2, 4.5)
-            tb = sl.shapes.add_table(len(chunk) + 2, 14, Inches(0.24), Inches(1.5), Inches(12.85), Inches(rh_b * (len(chunk) + 2))).table
+            # 12 lajur: Insiden | 9 daerah | Jumlah | Diisytihar oleh CPRC KKM (julat SWER A2:L)
+            tb = sl.shapes.add_table(len(chunk) + 2, BENCANA_N_COLS, Inches(0.24), Inches(1.5), Inches(12.85), Inches(rh_b * (len(chunk) + 2))).table
             set_row_heights(tb, rh_b)
             tb.rows[1].height = Inches(0.65)
-            for c, w_in in enumerate([1.3, 0.8, 0.8, 1.0, 0.75, 0.8, 1.0, 1.0, 0.8, 0.8, 0.9, 0.8, 0.85, 1.25]): tb.columns[c].width = Inches(w_in)
+            for c, w_in in enumerate([2.0, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.9, 1.4]): tb.columns[c].width = Inches(w_in)
             
-            tb.cell(0, 1).merge(tb.cell(0, 11)); tb.cell(0, 0).merge(tb.cell(1, 0)); tb.cell(0, 12).merge(tb.cell(1, 12)); tb.cell(0, 13).merge(tb.cell(1, 13))
+            tb.cell(0, 1).merge(tb.cell(0, 9)); tb.cell(0, 0).merge(tb.cell(1, 0)); tb.cell(0, 10).merge(tb.cell(1, 10)); tb.cell(0, 11).merge(tb.cell(1, 11))
             write_wabak_cell(tb.cell(0, 0), "INSIDEN/\nBENCANA", size=14)
             write_header_with_red_me(tb.cell(0, 1), "Pecahan kumulatif mengikut daerah", f"(ME {epi_week:02d} / {year})", size=14)
-            write_wabak_cell(tb.cell(0, 12), "JUMLAH", size=14); write_wabak_cell(tb.cell(0, 13), "DIISYTIHAR OLEH CPRC KKM", size=14)
-            for ci, ab in enumerate(["GOMBAK", "HULU\nLANGAT", "HULU\nSELANGOR", "KLANG", "KUALA\nLANGAT", "KUALA\nSELANGOR", "PETALING", "SABAK\nBERNAM", "SEPANG", "PK P.KLANG", "PK KLIA"]): write_wabak_cell(tb.cell(1, ci + 1), ab, size=14)
+            write_wabak_cell(tb.cell(0, 10), "JUMLAH", size=14); write_wabak_cell(tb.cell(0, 11), "DIISYTIHAR OLEH CPRC KKM", size=14)
+            for ci, ab in enumerate(["GOMBAK", "HULU\nLANGAT", "HULU\nSELANGOR", "KLANG", "KUALA\nLANGAT", "KUALA\nSELANGOR", "PETALING", "SABAK\nBERNAM", "SEPANG"]): write_wabak_cell(tb.cell(1, ci + 1), ab, size=14)
 
             for ri, (_, r) in enumerate(chunk.iterrows()):
                 cr = ri + 2
                 in_name = str(r.iloc[0]).strip()
                 ij = in_name.upper() == 'JUMLAH'
                 write_wabak_cell(tb.cell(cr, 0), in_name, align_left=True, size=14)
-                for ci in range(1, 14): write_wabak_cell(tb.cell(cr, ci), r.iloc[ci] if ci < len(r) else "-", size=14)
+                for ci in range(1, BENCANA_N_COLS): write_wabak_cell(tb.cell(cr, ci), r.iloc[ci] if ci < len(r) else "-", size=14)
 
             for i, row in enumerate(tb.rows):
                 ij = i >= 2 and row.cells[0].text_frame.text.strip().upper() == 'JUMLAH'
