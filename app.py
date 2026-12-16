@@ -30,7 +30,14 @@ st.set_page_config(
 )
 
 GOOGLE_SLIDES_ID = "1QFVgrEPqgiDditxLQhHRLapQOqaCjZnt"
-WABAK_SHEET_ID = "1uVcFp4zSF_gIHdq1BedDFNpuQks0E5AxKJnHbXMsYJE"
+# --- Sumber data slide Wabak (gabung 2 sheet, susun ikut jumlah menurun) ---
+# Wabak vektor (Denggi, Malaria, Chikungunya): JUMLAH WABAK VEKTOR 2026, tab S2WER
+VEKTOR_SHEET_ID = "1bjyNcntm-I6nRaIVkVdJqJRAzn5r2tYFfjUAN0emv9w"
+VEKTOR_GID = "240208550"          # tab S2WER
+VEKTOR_RANGE = "B5:L30"           # B nama wabak | C-K 9 daerah | L jumlah
+# Wabak lain: Masterlist Wabak Selangor 2026 (CHART_SHEET_ID), tab TABLE WABAK S2WER
+WABAK_LAIN_GID = "2090454934"     # tab TABLE WABAK S2WER
+WABAK_LAIN_RANGE = "E3:O80"       # E nama wabak | F-N 9 daerah | O jumlah
 BENCANA_SHEET_ID = "1Fp6IORRfdWSJCTC8vqSSoQz6RpCpNXHzO6jj0tHEf2c"
 BENCANA_SHEET_NAME = "SWER"
 BENCANA_RANGE = "A2:L"
@@ -507,19 +514,72 @@ def fetch_google_slides_pptx(file_id):
     req = urllib.request.Request(f"https://docs.google.com/presentation/d/{file_id}/export/pptx", headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req) as response: return io.BytesIO(response.read())
 
+def _ambil_csv_julat(sheet_id, gid, julat):
+    """Muat turun julat tab sebagai CSV (nilai seperti yang dipaparkan dalam sheet, semua sebagai teks)."""
+    url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&gid={gid}&range={julat}"
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    with urllib.request.urlopen(req) as resp:
+        return pd.read_csv(io.BytesIO(resp.read()), header=None, dtype=str, keep_default_na=False)
+
+def _pecah_nilai_wabak(v):
+    """'1,058 (25)' -> (1058, 25) ; '68' -> (68, 0) ; '-' / '' -> (0, 0)"""
+    t = str(v).replace(',', '').strip()
+    m = re.match(r'^(\d+)', t)
+    b = re.search(r'\((\d+)\)', t)
+    return (int(m.group(1)) if m else 0, int(b.group(1)) if b else 0)
+
+def _format_nilai_wabak(utama, kurungan):
+    if utama == 0 and kurungan == 0:
+        return "-"
+    return f"{utama:,}" + (f" ({kurungan:,})" if kurungan else "")
+
 @st.cache_data(ttl=600)
 def fetch_wabak_data():
-    req = urllib.request.Request(f"https://docs.google.com/spreadsheets/d/{WABAK_SHEET_ID}/gviz/tq?tqx=out:csv&sheet=final", headers={'User-Agent': 'Mozilla/5.0'})
-    try:
-        with urllib.request.urlopen(req) as resp:
-            df_sheet = pd.read_csv(io.BytesIO(resp.read()), header=None)
-            df_p_aa = df_sheet.iloc[1:, 15:27].copy()
-            df_p_aa = df_p_aa.dropna(subset=[df_p_aa.columns[1]])
-            nama = df_p_aa.iloc[:, 1].astype(str).str.strip()
-            # Buang baris kosong & baris ralat formula Google Sheet (#REF!, #N/A, #VALUE!, #ERROR!, #DIV/0!)
-            df_p_aa = df_p_aa[(nama != '') & (~nama.str.startswith('#'))]
-            return df_p_aa
-    except: return pd.DataFrame()
+    """
+    Gabung data wabak dari 2 sheet:
+      1) Wabak vektor  : JUMLAH WABAK VEKTOR 2026 > S2WER (B5:L)
+      2) Wabak lain    : Masterlist Wabak Selangor 2026 > TABLE WABAK S2WER (E3:O)
+    Susun ikut jumlah wabak menurun, tambah baris JUMLAH di hujung.
+    Output 12 lajur: [Bil, Wabak, GBK, HL, HS, KLG, KL, KS, PTG, SB, SPG, Jumlah]
+    """
+    sumber = [
+        ("Wabak vektor (S2WER)", VEKTOR_SHEET_ID, VEKTOR_GID, VEKTOR_RANGE),
+        ("Wabak lain (TABLE WABAK S2WER)", CHART_SHEET_ID, WABAK_LAIN_GID, WABAK_LAIN_RANGE),
+    ]
+    baris = []
+    for label, sid, gid, julat in sumber:
+        try:
+            raw = _ambil_csv_julat(sid, gid, julat)
+        except Exception as e:
+            st.warning(f"Note: Could not retrieve data {label}: {e}")
+            continue
+        if raw.shape[1] < 11:
+            st.warning(f"Data {label}: lajur kurang daripada 11 (dapat {raw.shape[1]}).")
+            continue
+        for _, r in raw.iterrows():
+            nama = str(r.iloc[0]).strip()
+            # Buang baris kosong, baris JUMLAH, header dan ralat formula (#REF!, #N/A ...)
+            if not nama or nama.startswith('#') or nama.upper() in ('JUMLAH', 'PENYAKIT', 'WABAK'):
+                continue
+            nilai = [(str(r.iloc[i]).strip() or "-") for i in range(1, 11)]   # 9 daerah + jumlah
+            baris.append([nama] + nilai)
+
+    if not baris:
+        return pd.DataFrame()
+
+    # Susun ikut jumlah wabak (angka utama lajur jumlah) menurun; seri kekal ikut turutan asal
+    baris = sorted(baris, key=lambda x: -_pecah_nilai_wabak(x[10])[0])
+
+    # Baris JUMLAH: campur angka utama & angka dalam kurungan bagi setiap lajur
+    jumlah = []
+    for c in range(1, 11):
+        u = sum(_pecah_nilai_wabak(b[c])[0] for b in baris)
+        k = sum(_pecah_nilai_wabak(b[c])[1] for b in baris)
+        jumlah.append(_format_nilai_wabak(u, k))
+
+    data = [[str(i + 1)] + b for i, b in enumerate(baris)]
+    data.append([""] + ["JUMLAH"] + jumlah)
+    return pd.DataFrame(data)
 
 @st.cache_data(ttl=600)
 def fetch_bencana_data():
