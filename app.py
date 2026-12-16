@@ -1905,7 +1905,7 @@ if uploaded_file:
         st.success(f"Successfully processed {t_rows:,} records. Slide deck is ready!")
 
         c1, c2 = st.columns(2)
-        with c1: st.download_button("📥 Download Presentation (.pptx)", pptx_buffer, f"Selangor_Epi_Review_ME{epi_week:02d}_{year}.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", use_container_width=True)
+        with c1: st.download_button("📥 Download Presentation (.pptx)", pptx_buffer, f"Slide Epid Review Survelan ME{epi_week:02d}.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", use_container_width=True)
         with c2: st.download_button("📥 Download Raw Data Lewat (.xlsx)", generate_lewat_excel(l24_r, l7_r), f"Senarai_Lewat_Notifikasi_ME{epi_week:02d}_{year}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 else:
     st.info("⚠️ Please upload the Excel file. The presentation will automatically generate once uploaded.")
