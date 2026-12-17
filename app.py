@@ -66,33 +66,38 @@ DISTRICT_ABBR = [
     ('PETALING', 'PTG'), ('SABAK BERNAM', 'SB'), ('SEPANG', 'SPG')
 ]
 
-INCLUSION_DIAGNOSES = (
-    'HFMD', 'FOOD POISONING', 'COVID-19', 
-    'MERS-COV', 'DIPHTERIA', 'DIPHTHERIA', 'CHIKUNGUNYA', 
-    'MALARIA', 'LEPROSY'
-)
-
-EXCLUSION_DIAGNOSES_14 = (
-    'HFMD', 'FOOD POISONING', 'COVID-19', 
-    'MERS-COV', 'DIPHTERIA', 'DIPHTHERIA', 'CHIKUNGUNYA', 
-    'MALARIA', 'LEPROSY', 'DENGUE/DHF', 'DENGUE', 
-    'MEASLES', 'HIV/AIDS', 'HIV'
-)
-
+# Tempoh notifikasi ikut Case Definitions for Infectious Diseases in Malaysia, Edisi 4 (2026),
+# "Table of Diseases/Syndrome Under Surveillance" (ms. 112-114).
+# Perubahan dari senarai lama: TB, Leptospirosis & Nipah -> 24 jam; Malaria -> 7 hari;
+# tambah Rubella, MVD, SARS, Life Threatening Microorganism (24 jam) dan
+# Congenital Rubella, Chlamydia, Lymphatic Filariasis, Yaws (7 hari).
+# Beberapa ejaan alternatif disenaraikan kerana nama sebenar dalam e-Notifikasi belum disahkan.
 DIAG_TEMPOH_24H = [
-    'DENGUE/DHF', 'DENGUE', 'COVID-19', 'HFMD', 'MEASLES', 
-    'AVIAN INFLUENZA', 'FOOD POISONING', 'MERS-COV', 'MALARIA', 
-    'DIPHTERIA', 'DIPHTHERIA', 'CHIKUNGUNYA', 'RABIES', 
-    'MONKEYPOX', 'MPOX', 'POLIOMYELITIS', 'EBOLA', 'CHOLERA', 
-    'ZIKA VIRUS INFECTION', 'YELLOW FEVER', 'PLAGUE'
+    'DENGUE/DHF', 'DENGUE', 'COVID-19', 'HFMD', 'MEASLES',
+    'AVIAN INFLUENZA', 'FOOD POISONING', 'MERS-COV',
+    'DIPHTERIA', 'DIPHTHERIA', 'CHIKUNGUNYA', 'RABIES',
+    'MONKEYPOX', 'MPOX', 'POLIOMYELITIS', 'ACUTE POLIOMYELITIS', 'EBOLA', 'CHOLERA',
+    'ZIKA VIRUS INFECTION', 'ZIKA VIRUS DISEASE', 'YELLOW FEVER', 'PLAGUE',
+    # Baharu / dipindah ke 24 jam (Edisi 4)
+    'TUBERCULOSIS', 'LEPTOSPIROSIS', 'RUBELLA',
+    'MARBURG', 'MARBURG VIRUS DISEASE', 'MARBURG VIRUS DISEASE (MVD)',
+    'SARS', 'SEVERE ACUTE RESPIRATORY SYNDROME', 'SEVERE ACUTE RESPIRATORY SYNDROME (SARS)',
+    'LIFE THREATENING MICROORGANISM', 'LIFE THREATENING MICROBIAL INFECTION',
+    'NIPAH', 'NIPAH VIRUS INFECTION', 'VIRAL ENCEPHALITIS (NIPAH)',
 ]
 
 DIAG_TEMPOH_7D = [
-    'GONORRHOEA', 'HIV/AIDS', 'HIV', 'VIRAL HEPATITIS', 'PERTUSSIS', 
-    'LEPTOSPIROSIS', 'SYPHILIS', 'TUBERCULOSIS', 'RELAPSING FEVER', 
-    'TYPHOID/PARATYPHOID', 'DYSENTRY', 'LEPROSY', 'VIRAL ENCEPHALITIS', 
-    'TETANUS', 'TYPHUS', 'CHANCROID', 'WHOOPING COUGH', 'BRUCELLOSIS', 
-    'MELIODOSIS', 'OTHER SPECIFIED VIRAL HEPATITIS'
+    'GONORRHOEA', 'GONOCOCCAL INFECTION', 'GONOCOCCAL INFECTIONS', 'HIV/AIDS', 'HIV',
+    'VIRAL HEPATITIS', 'OTHER SPECIFIED VIRAL HEPATITIS', 'PERTUSSIS', 'WHOOPING COUGH',
+    'SYPHILIS', 'RELAPSING FEVER', 'TYPHOID/PARATYPHOID',
+    'DYSENTRY', 'DYSENTERY', 'LEPROSY', 'VIRAL ENCEPHALITIS',
+    'TETANUS', 'TYPHUS', 'CHANCROID', 'BRUCELLOSIS',
+    'MELIODOSIS', 'MELIOIDOSIS',
+    # Baharu / dipindah ke 7 hari (Edisi 4)
+    'MALARIA',
+    'CONGENITAL RUBELLA SYNDROME', 'RUBELLA - CONGENITAL SYNDROME', 'CONGENITAL RUBELLA',
+    'CHLAMYDIA', 'CHLAMYDIAL INFECTION',
+    'LYMPHATIC FILARIASIS', 'FILARIASIS', 'YAWS',
 ]
 
 NAVY = RGBColor(27, 54, 93)
@@ -799,7 +804,7 @@ def read_enotifikasi(raw):
     return pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig", sep=None, engine="python")
 
 @st.cache_data
-def load_and_process_data(file_bytes, target_me, inclusion_tuple, exclusion_tuple):
+def load_and_process_data(file_bytes, target_me, dn_7d_tuple, dn_14d_tuple):
     df = read_enotifikasi(file_bytes)
     c_me, c_bc, c_bi, c_bp, c_br, c_bt, c_cd, c_dt, c_dx, c_dy = df.columns[5], df.columns[54], df.columns[60], df.columns[67], df.columns[69], df.columns[71], df.columns[81], df.columns[123], df.columns[127], df.columns[128]
 
@@ -850,23 +855,34 @@ def load_and_process_data(file_bytes, target_me, inclusion_tuple, exclusion_tupl
         df_district_data.append({'DAERAH': d, 'Jumlah Notifikasi': jml, 'Daftar Notifikasi': c.get('Daftar Notifikasi',0), 'pct_notif': c.get('Daftar Notifikasi',0)/jml*100 if jml else 0, 'Daftar Kes': c.get('Daftar Kes',0), 'pct_kes': c.get('Daftar Kes',0)/jml*100 if jml else 0, 'Abai Notifikasi': c.get('Abai Notifikasi',0), 'pct_abai': c.get('Abai Notifikasi',0)/jml*100 if jml else 0, 'Batal Daftar': c.get('Batal Daftar',0), 'pct_batal': c.get('Batal Daftar',0)/jml*100 if jml else 0, 'Belum Ambil Tindakan': c.get('Belum Ambil Tindakan',0), 'pct_belum': c.get('Belum Ambil Tindakan',0)/jml*100 if jml else 0})
     df_district = pd.DataFrame(df_district_data).sort_values(by='Jumlah Notifikasi', ascending=False) if df_district_data else pd.DataFrame()
 
-    def make_ct(cond):
+    def make_ct(cond, by=None):
+        # by: lajur pengumpulan baris (lalai = diagnosis; hepatitis guna subdiagnosis)
+        by = by or c_dx
         d_sub = df_clean[cond].copy()
         if d_sub.empty: return pd.DataFrame()
-        ct = pd.crosstab(d_sub[c_dx] if c_dx in d_sub else d_sub[c_dy], d_sub[c_dt]).reindex(columns=[x[0] for x in DISTRICT_ABBR], fill_value=0)
+        ct = pd.crosstab(d_sub[by], d_sub[c_dt]).reindex(columns=[x[0] for x in DISTRICT_ABBR], fill_value=0)
         ct['JUM'] = ct.sum(axis=1)
         return ct[ct['JUM'] > 0].sort_values(by=['JUM', ct.index.name or 'index'], ascending=[False, True]).reset_index()
 
+    df_clean[c_dy] = df_clean[c_dy].fillna('').astype(str).str.strip().apply(lambda x: 'Tiada subdiagnosis' if x in ['', 'NAN'] else x)
+
+    # Edisi 4: Nipah (24 jam) diasingkan dari Viral Encephalitis lain/JE (7 hari) guna subdiagnosis.
+    # Dibuat di sini supaya slide Belum Ambil Tindakan, Daftar Notifikasi dan Lewat Notifikasi seragam.
+    is_nipah = (df_clean[c_dx] == 'VIRAL ENCEPHALITIS') & df_clean[c_dy].astype(str).str.upper().str.contains('NIPAH')
+    df_clean.loc[is_nipah, c_dx] = 'VIRAL ENCEPHALITIS (NIPAH)'
+
     cond_belum = (df_clean[c_me] == target_me) & (df_clean[c_br].astype(str).str.strip().str.upper() == 'BELUM AMBIL TINDAKAN')
     df_belum_ct = make_ct(cond_belum)
+    # Hepatitis dipecah ikut subdiagnosis (Hepatitis A, B, C, lain-lain) seperti Edisi 4
+    df_hep_ct = make_ct(cond_belum & (df_clean[c_dx] == 'VIRAL HEPATITIS'), by=c_dy)
     
-    df_clean[c_dy] = df_clean[c_dy].fillna('').astype(str).str.strip().apply(lambda x: 'Tiada subdiagnosis' if x in ['', 'NAN'] else x)
-    df_hep_ct = make_ct(cond_belum & (df_clean[c_dx] == 'VIRAL HEPATITIS'))
-    
+    # Daftar Notifikasi: ikut tempoh notifikasi Edisi 4
+    #   slide "Tempoh daftar kes <= 7 hari"  = penyakit notifikasi 24 jam
+    #   slide "Tempoh daftar kes <= 14 hari" = penyakit notifikasi 7 hari
     cond_dn = (df_clean[c_me] == target_me) & (df_clean[c_br].astype(str).str.strip().str.upper() == 'DAFTAR NOTIFIKASI')
-    df_dn_ct = make_ct(cond_dn & df_clean[c_dx].isin(inclusion_tuple))
-    df_dn_exc_ct = make_ct(cond_dn & ~df_clean[c_dx].isin(exclusion_tuple))
-    df_hep_dn_ct = make_ct(cond_dn & (df_clean[c_dx] == 'VIRAL HEPATITIS'))
+    df_dn_ct = make_ct(cond_dn & df_clean[c_dx].isin(dn_7d_tuple))
+    df_dn_exc_ct = make_ct(cond_dn & df_clean[c_dx].isin(dn_14d_tuple))
+    df_hep_dn_ct = make_ct(cond_dn & (df_clean[c_dx] == 'VIRAL HEPATITIS'), by=c_dy)
 
     df_lewat = df_clean[df_clean[c_me] == target_me].copy()
     df_lewat = df_lewat[~df_lewat[c_bp].fillna('').astype(str).str.upper().str.contains('PKD|PEJABAT')].copy()
@@ -1895,7 +1911,7 @@ if uploaded_file:
         df_ben = fetch_bencana_data()
         
         try:
-            (t_rows, s_sem, s_kum, df_peny, df_dist, df_b_ct, df_h_ct, df_dn, df_dn_exc, df_h_dn, l24, l7, l24_r, l7_r) = load_and_process_data(uploaded_file.getvalue(), epi_week, INCLUSION_DIAGNOSES, EXCLUSION_DIAGNOSES_14)
+            (t_rows, s_sem, s_kum, df_peny, df_dist, df_b_ct, df_h_ct, df_dn, df_dn_exc, df_h_dn, l24, l7, l24_r, l7_r) = load_and_process_data(uploaded_file.getvalue(), epi_week, tuple(DIAG_TEMPOH_24H), tuple(DIAG_TEMPOH_7D))
         except ValueError as e:
             st.error(str(e))
             st.stop()
