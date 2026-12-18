@@ -100,6 +100,14 @@ DIAG_TEMPOH_7D = [
     'LYMPHATIC FILARIASIS', 'FILARIASIS', 'YAWS',
 ]
 
+# Penyakit bawaan vektor: DIKECUALIKAN dari slide Daftar Notifikasi (<= 7 hari & <= 14 hari).
+# Japanese Encephalitis (subdiagnosis Viral Encephalitis) dikecualikan berasingan guna lajur subdiagnosis.
+VECTOR_DIAGNOSES = (
+    'DENGUE', 'DENGUE/DHF', 'MALARIA', 'CHIKUNGUNYA',
+    'ZIKA VIRUS INFECTION', 'ZIKA VIRUS DISEASE', 'YELLOW FEVER',
+    'LYMPHATIC FILARIASIS', 'FILARIASIS',
+)
+
 NAVY = RGBColor(27, 54, 93)
 LIGHT_GREY = RGBColor(211, 211, 211)
 
@@ -880,8 +888,12 @@ def load_and_process_data(file_bytes, target_me, dn_7d_tuple, dn_14d_tuple):
     #   slide "Tempoh daftar kes <= 7 hari"  = penyakit notifikasi 24 jam
     #   slide "Tempoh daftar kes <= 14 hari" = penyakit notifikasi 7 hari
     cond_dn = (df_clean[c_me] == target_me) & (df_clean[c_br].astype(str).str.strip().str.upper() == 'DAFTAR NOTIFIKASI')
-    df_dn_ct = make_ct(cond_dn & df_clean[c_dx].isin(dn_7d_tuple))
-    df_dn_exc_ct = make_ct(cond_dn & df_clean[c_dx].isin(dn_14d_tuple))
+    # Kecualikan penyakit bawaan vektor (Denggi, Malaria, Chikungunya, Zika, Yellow Fever, Filariasis, JE)
+    dy_up = df_clean[c_dy].astype(str).str.upper()
+    is_je = (df_clean[c_dx] == 'VIRAL ENCEPHALITIS') & (dy_up.str.contains('JAPANESE') | dy_up.str.contains(r'\bJE\b', regex=True))
+    bukan_vektor = ~df_clean[c_dx].isin(VECTOR_DIAGNOSES) & ~is_je
+    df_dn_ct = make_ct(cond_dn & bukan_vektor & df_clean[c_dx].isin(dn_7d_tuple))
+    df_dn_exc_ct = make_ct(cond_dn & bukan_vektor & df_clean[c_dx].isin(dn_14d_tuple))
     df_hep_dn_ct = make_ct(cond_dn & (df_clean[c_dx] == 'VIRAL HEPATITIS'), by=c_dy)
 
     df_lewat = df_clean[df_clean[c_me] == target_me].copy()
