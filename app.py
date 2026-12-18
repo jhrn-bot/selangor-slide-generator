@@ -274,6 +274,17 @@ def write_cell(cell, text, bold=True, align_left=False, is_red=False, size=12):
         run.font.color.rgb = RGBColor(255, 0, 0) if is_red else NAVY
     return tf.paragraphs[0]
 
+def format_ribuan(val_str):
+    """Tambah pemisah ribuan pada sel yang hanya nombor, cth. '1058' -> '1,058', '4386 (142)' -> '4,386 (142)'.
+    Teks lain (nama, tahun dalam ayat) tidak diubah."""
+    m = re.fullmatch(r'(\d[\d,]*)(?:\.0+)?(\s*\((\d[\d,]*)\))?', val_str.strip())
+    if not m:
+        return val_str
+    utama = f"{int(m.group(1).replace(',', '')):,}"
+    if m.group(3):
+        return f"{utama} ({int(m.group(3).replace(',', '')):,})"
+    return utama
+
 def write_wabak_cell(cell, text, bold=True, align_left=False, size=14):
     cell.text = ""
     tf = cell.text_frame
@@ -283,6 +294,7 @@ def write_wabak_cell(cell, text, bold=True, align_left=False, size=14):
     val_str = str(text).strip()
     if val_str.lower() in ["nan", "none", ""]: val_str = "-"
     val_str = re.sub(r'\(Rsv\)', '(RSV)', val_str, flags=re.IGNORECASE)
+    val_str = format_ribuan(val_str)
     match = re.search(r'^(.*?)\s*(\([0-9]+\))$', val_str)
     if match:
         if match.group(1).strip():
@@ -349,7 +361,7 @@ def set_row_heights(tb, row_h, header_h=None, header_rows=1):
     for i, row in enumerate(tb.rows):
         row.height = Inches(header_h if (header_h is not None and i < header_rows) else row_h)
 
-format_cell_stat = lambda tot, swasta, zero_as_dash=True: "-" if tot == 0 and zero_as_dash else "0" if tot == 0 else f"{tot} ({swasta})" if swasta > 0 else f"{tot}"
+format_cell_stat = lambda tot, swasta, zero_as_dash=True: "-" if tot == 0 and zero_as_dash else "0" if tot == 0 else f"{tot:,} ({swasta:,})" if swasta > 0 else f"{tot:,}"
 
 def remove_axis_line(axis_elem):
     spPr = axis_elem.find(qn('c:spPr'))
@@ -1095,13 +1107,13 @@ def generate_pptx(stats_semasa, stats_kumulatif, df_penyakit, df_district, df_be
         r_i = i + 1
         write_cell(tb3.cell(r_i, 0), str(r['Penyakit']), align_left=True, size=fs3); write_cell(tb3.cell(r_i, 1), f"{int(r['Semasa']):,}", size=fs3)
         p = write_cell(tb3.cell(r_i, 2), f"{int(r['Kumulatif']):,}", size=fs3)
-        if r['Mati'] > 0: run=p.add_run(); run.text=f" ({int(r['Mati'])})"; run.font.color.rgb=RGBColor(255,0,0); run.font.size=mati_fs3; run.font.bold=True
+        if r['Mati'] > 0: run=p.add_run(); run.text=f" ({int(r['Mati']):,})"; run.font.color.rgb=RGBColor(255,0,0); run.font.size=mati_fs3; run.font.bold=True
         write_cell(tb3.cell(r_i, 3), f"{int(r['Peratus'])}%", size=fs3) 
     
     r_i = len(tb3.rows)-1
     write_cell(tb3.cell(r_i, 0), "JUMLAH", size=fs3); write_cell(tb3.cell(r_i, 1), f"{int(df_penyakit['Semasa'].sum() if not df_penyakit.empty else 0):,}", size=fs3)
     p = write_cell(tb3.cell(r_i, 2), f"{int(df_penyakit['Kumulatif'].sum() if not df_penyakit.empty else 0):,}", size=fs3)
-    if (m:=df_penyakit['Mati'].sum() if not df_penyakit.empty else 0) > 0: run=p.add_run(); run.text=f" ({int(m)})"; run.font.color.rgb=RGBColor(255,0,0); run.font.size=mati_fs3; run.font.bold=True
+    if (m:=df_penyakit['Mati'].sum() if not df_penyakit.empty else 0) > 0: run=p.add_run(); run.text=f" ({int(m):,})"; run.font.color.rgb=RGBColor(255,0,0); run.font.size=mati_fs3; run.font.bold=True
     
     for i, row in enumerate(tb3.rows):
         for j, cell in enumerate(row.cells):
@@ -1161,14 +1173,14 @@ def generate_pptx(stats_semasa, stats_kumulatif, df_penyakit, df_district, df_be
             write_cell(tb.cell(ri, 0), str(r[cn]), align_left=True, size=16)
             for j, d_name in enumerate([d[0] for d in DISTRICT_ABBR]):
                 v = int(r[d_name]) if d_name in r else 0
-                write_cell(tb.cell(ri, j + 1), str(v), size=16)
+                write_cell(tb.cell(ri, j + 1), f"{v:,}", size=16)
                 ds[d_name] += v; rj += v
-            write_cell(tb.cell(ri, 10), str(int(r['JUM']) if 'JUM' in r else rj), size=16); tot += (int(r['JUM']) if 'JUM' in r else rj)
+            write_cell(tb.cell(ri, 10), f"{(int(r['JUM']) if 'JUM' in r else rj):,}", size=16); tot += (int(r['JUM']) if 'JUM' in r else rj)
 
         ri = len(tb.rows) - 1
         write_cell(tb.cell(ri, 0), "JUMLAH", size=16)
-        for j, d_name in enumerate([d[0] for d in DISTRICT_ABBR]): write_cell(tb.cell(ri, j + 1), str(ds[d_name]), size=16)
-        write_cell(tb.cell(ri, 10), str(tot), size=16)
+        for j, d_name in enumerate([d[0] for d in DISTRICT_ABBR]): write_cell(tb.cell(ri, j + 1), f"{ds[d_name]:,}", size=16)
+        write_cell(tb.cell(ri, 10), f"{tot:,}", size=16)
 
         for i, row in enumerate(tb.rows):
             for j, cell in enumerate(row.cells):
@@ -1649,6 +1661,8 @@ def generate_pptx(stats_semasa, stats_kumulatif, df_penyakit, df_district, df_be
         val_axis_is.tick_labels.font.size = Pt(10)
         val_axis_is.tick_labels.font.name = 'Calibri'
         val_axis_is.tick_labels.font.bold = True
+        val_axis_is.tick_labels.number_format = '#,##0'
+        val_axis_is.tick_labels.number_format_is_linked = False
 
         # Bottom X-Axis Title
         cat_axis_is = chart_is.category_axis
